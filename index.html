@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="One Thing">
 <meta name="theme-color" content="#ffd84a">
 <link rel="apple-touch-icon" href="icon.png">
-<meta name="build" content="4">
+<meta name="build" content="5">
 <title>One Thing</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
@@ -139,7 +139,7 @@ main{padding-top:max(20px,env(safe-area-inset-top,0px))}
   <div class="toast" id="toast" hidden></div>
 </main>
 
-<script src="todo-md.js?v=4"></script>
+<script src="todo-md.js?v=5"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -153,7 +153,9 @@ let cfg = store.get('cfg', {repo: 'uniquejain/todo', path: 'todo.md', gh: '', ak
 let doc = parseTodo(''), sha = null, lastSync = 0;
 let current = null;                       // title of the card on screen
 const skipped = new Set();                // titles passed over this visit
-const snooze = store.get('snooze', {});   // title -> time it can come back (this device only)
+// Hidden until a time, saved in todo.md as `- later:` so every device agrees.
+const isLater = t => !!t.later && new Date(t.later).getTime() > now();
+const laterIn = ms => { const d = new Date(now() + ms); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 
 // ---------- GitHub: the file is the database
 const api = () => `https://api.github.com/repos/${cfg.repo}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}`;
@@ -172,7 +174,7 @@ async function load(){
 // Apply a change to the latest file and save. If someone (an agent) changed it meanwhile, reload and apply again.
 let queue = Promise.resolve();
 function mutate(fn, message){
-  fn(doc); render();
+  fn(doc); render(); saving++;
   queue = queue.then(async () => {
     for (let attempt = 0; attempt < 4; attempt++) {
       if (attempt) { await load(); fn(doc); render(); }
@@ -181,7 +183,7 @@ function mutate(fn, message){
       if (r.status !== 409 && r.status !== 422) throw new Error('GitHub said ' + r.status);
     }
     throw new Error('the file kept changing');
-  }).catch(e => { toast('Could not save: ' + e.message); load().catch(()=>{}); });
+  }).catch(e => { toast('Could not save: ' + e.message); load().catch(()=>{}); }).finally(() => saving--);
   return queue;
 }
 const find = (d, title) => d.tasks.find(t => sameTask(t, {title}));
@@ -205,21 +207,21 @@ $('toAll').onclick = () => show('all');
 $('reload').onclick = () => load().then(() => toast('Up to date.')).catch(e => toast(e.message));
 
 function pick(){
-  const open = doc.tasks.filter(t => t.status === 'open' && !(snooze[t.title] > now()) && !skipped.has(t.title));
+  const open = doc.tasks.filter(t => t.status === 'open' && !isLater(t) && !skipped.has(t.title));
   open.sort((a, b) => b.important - a.important);   // stable sort keeps file order, so oldest first
   return open[0] || null;
 }
 
 function render(){
   let t = current && find(doc, current);
-  if (!t || t.status !== 'open' || snooze[t.title] > now()) t = pick();
+  if (!t || t.status !== 'open' || isLater(t)) t = pick();
   current = t ? t.title : null;
   const slot = $('cardSlot');
   if (!t) {
     slot.innerHTML = doc.tasks.some(x => x.status === 'open')
       ? `<div class="empty">That's everything for now. <button class="link" id="reset">Show skipped cards again</button></div>`
       : `<div class="empty">Nothing here yet. Dump whatever is on your mind above.</div>`;
-    $('reset')?.addEventListener('click', () => { skipped.clear(); for (const k in snooze) delete snooze[k]; store.set('snooze', snooze); render(); });
+    $('reset')?.addEventListener('click', () => { skipped.clear(); mutate(d => d.tasks.forEach(x => { x.later = ''; }), 'bring back parked tasks'); });
   } else {
     slot.innerHTML = `<div class="card">
       <div class="kind">${t.important ? 'Starred · ' : ''}${esc(t.area || 'Next up')}</div>
@@ -269,8 +271,8 @@ $('whyBtn').onclick = async () => {
   const label = whyReason ? REASONS.find(r => r[0] === whyReason)[1] : 'see what they wrote', note = $('whyNote').value.trim().replace(/[;\n]/g, ',');
   const skip = `${whyReason || 'other'} ${day()}${note ? ' ' + note : ''}`;
   if (whyReason === 'waiting') {   // blocked by someone or something else: park it, no coaching needed
-    const title = t.title; snooze[title] = now() + 3 * 864e5; store.set('snooze', snooze);
-    mutate(d => { const x = find(d, title); if (x && !x.skips.includes(skip)) x.skips.push(skip); }, `park "${title}"`);
+    const title = t.title, later = laterIn(3 * 864e5);
+    mutate(d => { const x = find(d, title); if (x) { x.later = later; if (!x.skips.includes(skip)) x.skips.push(skip); } }, `park "${title}"`);
     current = null; show('now'); render(); toast("Parked. It will come back in 3 days.");
     return;
   }
@@ -295,7 +297,7 @@ Reply with only JSON {"reply": string, "step": string, "split": string[]}.`) || 
   $('whyBtn').disabled = false;
 };
 $('tryTiny').onclick = () => startFocus(whyTitle, 2);
-$('laterBtn').onclick = () => { snooze[whyTitle] = now() + 4 * 36e5; store.set('snooze', snooze); current = null; show('now'); render(); toast('Okay. It will come back in a few hours.'); };
+$('laterBtn').onclick = () => { const title = whyTitle, later = laterIn(4 * 36e5); mutate(d => { const x = find(d, title); if (x) x.later = later; }, `later: "${title}"`); current = null; show('now'); render(); toast('Okay. It will come back in a few hours.'); };
 $('dropBtn').onclick = () => { const title = whyTitle; mutate(d => { const x = find(d, title); if (x) x.status = 'dropped'; }, `let go of "${title}"`); current = null; show('now'); toast('Let go. One less thing.'); };
 
 // ---------- focus timer
@@ -330,8 +332,8 @@ function renderAll(){
   const rest = doc.tasks.filter(t => t.status !== 'open').slice(-50).reverse();
   $('openList').innerHTML = open.length ? open.map(t => `<li data-t="${esc(t.title)}">
       <button class="star" data-a="star" aria-pressed="${t.important}" aria-label="Star">★</button>
-      <span class="t">${esc(t.title)}<small>${esc(t.step)}</small></span>
-      <button data-a="edit">Edit</button><button data-a="done">Done</button><button data-a="drop">Drop</button></li>`).join('')
+      <span class="t">${esc(t.title)}<small>${isLater(t) ? 'Parked until ' + esc(new Date(t.later).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'})) + '. ' : ''}${esc(t.step)}</small></span>
+      ${isLater(t) ? '<button data-a="reopen">Unpark</button>' : ''}<button data-a="edit">Edit</button><button data-a="done">Done</button><button data-a="drop">Drop</button></li>`).join('')
     : '<li class="muted">Nothing open.</li>';
   $('doneList').innerHTML = rest.map(t => `<li data-t="${esc(t.title)}"><span class="t">${esc(t.title)}<small>${t.status === 'done' ? 'Done' : 'Let go'}</small></span><button data-a="reopen">Bring back</button></li>`).join('');
   $('syncInfo').textContent = `Saved in ${cfg.repo}/${cfg.path}` + (lastSync ? `, synced ${new Date(lastSync).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}` : '');
@@ -351,7 +353,7 @@ $('all').addEventListener('click', e => {
     if (a === 'star') x.important = !x.important;
     if (a === 'done') { x.status = 'done'; x.doneAt = today; }
     if (a === 'drop') x.status = 'dropped';
-    if (a === 'reopen') { x.status = 'open'; delete snooze[x.title]; store.set('snooze', snooze); }
+    if (a === 'reopen') { x.status = 'open'; x.later = ''; }
   }, `${a} "${title}"`);
 });
 
@@ -388,7 +390,12 @@ async function checkUpdate(){
 }
 checkUpdate();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && cfg.gh && now() - lastSync > 30000) load().catch(()=>{}); });
+// Pick up changes from your other devices and agents: on coming back to the app, and every minute while it's open.
+let saving = 0;
+const refresh = () => { if (!document.hidden && cfg.gh && !saving && $('setup').hidden) load().catch(()=>{}); };
+document.addEventListener('visibilitychange', () => { if (now() - lastSync > 15000) refresh(); });
+window.addEventListener('focus', () => { if (now() - lastSync > 15000) refresh(); });
+setInterval(refresh, 60000);
 boot();
 }
 </script>

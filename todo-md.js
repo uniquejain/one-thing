@@ -3,7 +3,7 @@ const HEADER = `# To-do
 
 This file is the whole list. People and AI agents both edit it.
 Agents: add a task as a line \`- [ ] Title\` under "## Open". Optional indented lines below it:
-\`  - step: a 2-minute first step\`, \`  - area: Work\` or \`Personal\`. Start the title with ★ if it matters most.`;
+\`  - step: a 2-minute first step\`, \`  - area: Work\` or \`Personal\`, \`  - later: 2026-12-03T09:00\` (hidden until then). Start the title with ★ if it matters most.`;
 
 function parseTodo(md) {
   const doc = { pre: [], tasks: [], meta: { starts: [] } };
@@ -18,10 +18,10 @@ function parseTodo(md) {
       const d = title.match(/\s*\((\d{4}-\d{2}-\d{2})\)$/);
       if (d && (m[1] !== ' ' || section === 'done')) { doneAt = d[1]; title = title.slice(0, d.index); }
       const status = m[1] !== ' ' || section === 'done' ? 'done' : section === 'dropped' ? 'dropped' : 'open';
-      cur = { title, important, step: '', area: '', skips: [], extra: [], status, doneAt };
+      cur = { title, important, step: '', area: '', later: '', skips: [], extra: [], status, doneAt };
       doc.tasks.push(cur); continue;
     }
-    if (cur && (m = line.match(/^\s+[-*]\s+(step|area|skipped):\s*(.*)$/i))) {
+    if (cur && (m = line.match(/^\s+[-*]\s+(step|area|skipped|later):\s*(.*)$/i))) {
       const k = m[1].toLowerCase();
       if (k === 'skipped') cur.skips = m[2].split(/;\s*/).filter(Boolean); else cur[k] = m[2].trim();
       continue;
@@ -38,6 +38,7 @@ function taskLines(t) {
   const out = [`- [${t.status === 'done' ? 'x' : ' '}] ${t.important ? '★ ' : ''}${t.title}${t.status === 'done' && t.doneAt ? ` (${t.doneAt})` : ''}`];
   if (t.step) out.push(`  - step: ${t.step}`);
   if (t.area) out.push(`  - area: ${t.area}`);
+  if (t.later) out.push(`  - later: ${t.later}`);
   if (t.skips && t.skips.length) out.push(`  - skipped: ${t.skips.join('; ')}`);
   return out.concat(t.extra || []);
 }

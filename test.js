@@ -10,6 +10,7 @@ some note
 - [ ] ★ Investor update
   - step: open last month's doc
   - area: Work
+  - later: 2026-12-03T09:00
   - skipped: big 2026-11-30
   - link: https://example.com
 - [x] call accountant (2026-11-29)
@@ -23,6 +24,7 @@ const inv = doc.tasks[1];
 assert.strictEqual(inv.title, 'Investor update');
 assert.ok(inv.important);
 assert.strictEqual(inv.step, "open last month's doc");
+assert.strictEqual(inv.later, '2026-12-03T09:00');
 assert.deepStrictEqual(inv.skips, ['big 2026-11-30']);
 assert.deepStrictEqual(inv.extra, ['  - link: https://example.com']);
 assert.strictEqual(doc.tasks[2].status, 'done');
