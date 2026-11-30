@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="One Thing">
 <meta name="theme-color" content="#ffd84a">
 <link rel="apple-touch-icon" href="icon.png">
+<meta name="build" content="4">
 <title>One Thing</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
@@ -138,7 +139,7 @@ main{padding-top:max(20px,env(safe-area-inset-top,0px))}
   <div class="toast" id="toast" hidden></div>
 </main>
 
-<script src="todo-md.js"></script>
+<script src="todo-md.js?v=4"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -377,6 +378,16 @@ async function boot(){
   try { await load(); } catch (e) { toast('Could not load your list: ' + e.message); }
 }
 // Pick up agents' changes when you come back to the app.
+// GitHub Pages caches pages for up to 10 minutes. Check for a newer build and load it (bump the build meta and ?v= on every change).
+async function checkUpdate(){
+  try {
+    const html = await (await fetch(location.pathname + '?check=' + now(), {cache: 'no-store'})).text();
+    const build = (html.match(/<meta name="build" content="([^"]+)">/) || [])[1];
+    if (build && build !== document.querySelector('meta[name=build]').content && $('focus').hidden) location.replace(location.pathname + '?v=' + build);
+  } catch {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && cfg.gh && now() - lastSync > 30000) load().catch(()=>{}); });
 boot();
 }
