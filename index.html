@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="One Thing">
 <meta name="theme-color" content="#ffd84a">
 <link rel="apple-touch-icon" href="icon.png">
-<meta name="build" content="5">
+<meta name="build" content="6">
 <title>One Thing</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
@@ -60,7 +60,9 @@ textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--go);outl
 .ring i{display:block;height:100%;background:var(--go);width:0}
 .list{list-style:none;padding:0;margin:0}
 .list li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-.list li .t{flex:1;overflow-wrap:anywhere}
+.list li{flex-wrap:wrap}
+.list li .t{flex:1 1 calc(100% - 60px);overflow-wrap:break-word}
+.list li .t+button{margin-left:54px}
 .list li .t small{display:block;color:var(--soft);font-size:13px}
 .list button{min-height:36px;padding:6px 10px;font-size:14px}
 .star[aria-pressed=true]{color:var(--go);border-color:var(--go)}
@@ -139,7 +141,7 @@ main{padding-top:max(20px,env(safe-area-inset-top,0px))}
   <div class="toast" id="toast" hidden></div>
 </main>
 
-<script src="todo-md.js?v=5"></script>
+<script src="todo-md.js?v=6"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -333,7 +335,7 @@ function renderAll(){
   $('openList').innerHTML = open.length ? open.map(t => `<li data-t="${esc(t.title)}">
       <button class="star" data-a="star" aria-pressed="${t.important}" aria-label="Star">★</button>
       <span class="t">${esc(t.title)}<small>${isLater(t) ? 'Parked until ' + esc(new Date(t.later).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'})) + '. ' : ''}${esc(t.step)}</small></span>
-      ${isLater(t) ? '<button data-a="reopen">Unpark</button>' : ''}<button data-a="edit">Edit</button><button data-a="done">Done</button><button data-a="drop">Drop</button></li>`).join('')
+      <button class="go" data-a="start">Start</button>${isLater(t) ? '<button data-a="reopen">Unpark</button>' : ''}<button data-a="edit">Edit</button><button data-a="done">Done</button><button data-a="drop">Drop</button></li>`).join('')
     : '<li class="muted">Nothing open.</li>';
   $('doneList').innerHTML = rest.map(t => `<li data-t="${esc(t.title)}"><span class="t">${esc(t.title)}<small>${t.status === 'done' ? 'Done' : 'Let go'}</small></span><button data-a="reopen">Bring back</button></li>`).join('');
   $('syncInfo').textContent = `Saved in ${cfg.repo}/${cfg.path}` + (lastSync ? `, synced ${new Date(lastSync).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}` : '');
@@ -341,6 +343,7 @@ function renderAll(){
 $('all').addEventListener('click', e => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const li = b.closest('li'), title = li.dataset.t, a = b.dataset.a, today = day();
+  if (a === 'start') return startFocus(title, 10);   // jump straight to this one, no "Not now" needed
   if (a === 'edit') {
     const t = find(doc, title); if (!t) return;
     li.innerHTML = `<span class="t" style="display:grid;gap:6px"><input type="text" id="eTitle"><input type="text" id="eStep" placeholder="Tiny first step"></span><button id="eSave">Save</button>`;
