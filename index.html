@@ -256,9 +256,9 @@ function openWhy(title){
   $('whyTask').textContent = title; $('whyNote').value = ''; $('coachOut').hidden = true; $('whyBtn').disabled = true;
   $('whyChips').innerHTML = REASONS.map(([k, l]) => `<button data-r="${k}" aria-pressed="false">${l}</button>`).join('');
   $('whyChips').querySelectorAll('button').forEach(b => b.onclick = () => {
-    whyReason = b.dataset.r; $('whyChips').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
-    $('whyBtn').disabled = false;
-    if (whyReason === 'unimportant') { $('coachText').textContent = "Then it's fine to let it go. Not everything that got written down deserves your energy."; $('coachOut').hidden = false; }
+    whyReason = whyReason === b.dataset.r ? null : b.dataset.r;   // tap again to clear
+    $('whyChips').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.r === whyReason));
+    $('whyNote').oninput();
   });
   show('why');
 }
@@ -275,8 +275,8 @@ $('whyBtn').onclick = async () => {
   }
   $('whyBtn').disabled = true; $('coachText').textContent = 'Thinking...'; $('coachOut').hidden = false;
   const reply = await ai(`Someone with heavy procrastination is avoiding this task: "${t.title}". Current first step: "${t.step || 'none'}". Past reasons they skipped it: ${t.skips.join('; ') || 'none'}. Their reason now: "${label}". ${note ? 'They added: "' + note + '".' : ''}
-Reply warmly and briefly, like a kind friend, never preachy. 2 or 3 short sentences that name the feeling and reframe it (unclear: define what done looks like; too big: shrink it; boring: make it a 10-minute sprint or pair it with something nice; anxious: lower the stakes, a rough draft is fine; low energy: the easiest possible version). Then propose a new first step so small it takes 2 minutes. If the task is really several tasks, list them in split (max 4 short titles), else an empty array.
-Reply with only JSON {"reply": string, "step": string, "split": string[]}.`) || {reply: 'That makes sense. The aim is not to finish, only to touch it for two minutes.', step: 'Open it and write down what "done" would look like, in one line.', split: []};
+Reply warmly and briefly, like a kind friend, never preachy. 2 or 3 short sentences that name the feeling and reframe it (unclear: define what done looks like; too big: shrink it; boring: make it a 10-minute sprint or pair it with something nice; anxious: lower the stakes, a rough draft is fine; low energy: the easiest possible version; doesn't matter: say letting it go is fine). If what they wrote doesn't match the reason they picked, go by what they wrote. Then propose a new first step so small it takes 2 minutes. If the task is really several tasks, list them in split (max 4 short titles), else an empty array.
+Reply with only JSON {"reply": string, "step": string, "split": string[]}.`) || {reply: whyReason === 'unimportant' ? "Then it's fine to let it go. Not everything that got written down deserves your energy." : 'That makes sense. The aim is not to finish, only to touch it for two minutes.', step: 'Open it and write down what "done" would look like, in one line.', split: []};
   const step = String(reply.step || '').replace(/\s+/g, ' ');
   const split = (Array.isArray(reply.split) ? reply.split : []).slice(0, 4).map(s => String(s).replace(/\s+/g, ' ').slice(0, 200)).filter(Boolean);
   $('coachText').textContent = reply.reply + (step ? '\n\nSmaller step: ' + step : '') + (split.length ? '\n\nI split it into: ' + split.join(', ') + '.' : '');
