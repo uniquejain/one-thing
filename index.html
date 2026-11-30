@@ -145,7 +145,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day = (d = new Date()) => d.toLocaleDateString('en-CA');
 const now = () => Date.now();
-const REASONS = [['unclear','Not sure what to do'],['big','Feels too big'],['boring','Boring'],['anxious','Anxious about it'],['energy','No energy right now'],['unimportant',"Doesn't matter anymore"]];
+const REASONS = [['unclear','Not sure what to do'],['waiting','Waiting on something else'],['big','Feels too big'],['boring','Boring'],['anxious','Anxious about it'],['energy','No energy right now'],['unimportant',"Doesn't matter anymore"]];
 const store = { get(k, d){ try { return JSON.parse(localStorage.getItem('onething.' + k)) ?? d; } catch { return d; } }, set(k, v){ try { localStorage.setItem('onething.' + k, JSON.stringify(v)); } catch {} } };
 
 let cfg = store.get('cfg', {repo: 'uniquejain/todo', path: 'todo.md', gh: '', ak: ''});
@@ -262,10 +262,17 @@ function openWhy(title){
   });
   show('why');
 }
+$('whyNote').oninput = () => { $('whyBtn').disabled = !(whyReason || $('whyNote').value.trim()); };
 $('whyBtn').onclick = async () => {
   const t = find(doc, whyTitle); if (!t) return show('now');
-  const label = REASONS.find(r => r[0] === whyReason)[1], note = $('whyNote').value.trim().replace(/[;\n]/g, ',');
-  const skip = `${whyReason} ${day()}${note ? ' ' + note : ''}`;
+  const label = whyReason ? REASONS.find(r => r[0] === whyReason)[1] : 'see what they wrote', note = $('whyNote').value.trim().replace(/[;\n]/g, ',');
+  const skip = `${whyReason || 'other'} ${day()}${note ? ' ' + note : ''}`;
+  if (whyReason === 'waiting') {   // blocked by someone or something else: park it, no coaching needed
+    const title = t.title; snooze[title] = now() + 3 * 864e5; store.set('snooze', snooze);
+    mutate(d => { const x = find(d, title); if (x && !x.skips.includes(skip)) x.skips.push(skip); }, `park "${title}"`);
+    current = null; show('now'); render(); toast("Parked. It will come back in 3 days.");
+    return;
+  }
   $('whyBtn').disabled = true; $('coachText').textContent = 'Thinking...'; $('coachOut').hidden = false;
   const reply = await ai(`Someone with heavy procrastination is avoiding this task: "${t.title}". Current first step: "${t.step || 'none'}". Past reasons they skipped it: ${t.skips.join('; ') || 'none'}. Their reason now: "${label}". ${note ? 'They added: "' + note + '".' : ''}
 Reply warmly and briefly, like a kind friend, never preachy. 2 or 3 short sentences that name the feeling and reframe it (unclear: define what done looks like; too big: shrink it; boring: make it a 10-minute sprint or pair it with something nice; anxious: lower the stakes, a rough draft is fine; low energy: the easiest possible version). Then propose a new first step so small it takes 2 minutes. If the task is really several tasks, list them in split (max 4 short titles), else an empty array.
